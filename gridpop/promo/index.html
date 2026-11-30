@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Grid Pop — Promo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; background:#1a1026; overflow:hidden;
+    font-family:"Nunito",system-ui,sans-serif; touch-action:none; }
+  #stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  /* 9:16 frame, letterboxed on any screen */
+  #frame { position:relative; aspect-ratio:9/16; height:100%; max-width:100%;
+    background:#2a1840; overflow:hidden; box-shadow:0 0 80px rgba(0,0,0,.6); }
+  @media (min-aspect-ratio:9/16){ #frame{ height:100%; width:auto; } }
+  @media (max-aspect-ratio:9/16){ #frame{ width:100%; height:auto; } }
+  canvas { display:block; width:100%; height:100%; }
+
+  /* start / replay overlay */
+  #ui { position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:22px; z-index:5;
+    background:radial-gradient(circle at 50% 42%, rgba(60,24,86,.35), rgba(16,8,30,.82)); }
+  #ui.hide { opacity:0; pointer-events:none; transition:opacity .4s; }
+  .playbtn { width:118px; height:118px; border-radius:50%; border:none; cursor:pointer;
+    background:linear-gradient(#ff8fc0,#f0519a); color:#fff; font-size:46px;
+    box-shadow:0 10px 0 #b63170, 0 16px 34px rgba(240,81,154,.5);
+    display:flex; align-items:center; justify-content:center; padding-left:8px;
+    transition:transform .12s; }
+  .playbtn:active { transform:translateY(5px); box-shadow:0 5px 0 #b63170,0 10px 20px rgba(240,81,154,.5); }
+  #ui p { color:#fff; font-weight:800; font-size:clamp(15px,2.4vh,21px); letter-spacing:.3px;
+    text-shadow:0 2px 8px rgba(0,0,0,.4); }
+  #ui small { color:#ffd9ec; font-weight:700; font-size:clamp(11px,1.7vh,14px); opacity:.85; }
+
+  /* corner controls during playback */
+  #ctl { position:absolute; top:14px; right:14px; z-index:4; display:flex; gap:10px;
+    opacity:0; transition:opacity .35s; }
+  #ctl.show { opacity:.9; }
+  #ctl button { width:46px; height:46px; border-radius:14px; border:none; cursor:pointer;
+    background:rgba(20,10,34,.55); color:#fff; font-size:20px; backdrop-filter:blur(6px);
+    display:flex; align-items:center; justify-content:center; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="frame">
+    <canvas id="cv"></canvas>
+    <div id="ctl">
+      <button id="mute" title="Səs">🔊</button>
+      <button id="again" title="Yenidən">↻</button>
+    </div>
+    <div id="ui">
+      <button class="playbtn" id="play">▶</button>
+      <p>Grid Pop — təqdimat</p>
+      <small>Çəkmək üçün: ekran-yazısını başlat, sonra ▶ bas</small>
+    </div>
+  </div>
+</div>
+
+<script src="js/art.js"></script>
+<script>
+'use strict';
+// ====================================================================
+//  Grid Pop — vertical promo reel (9:16) for Instagram / TikTok
+//  Reuses art.js candy painters. Screen-record the #frame to export.
+// ====================================================================
+const W = 1080, H = 1920, Q = 2;
+DPR = Q;                                   // art.js global → crisp tile cache
+const cv = document.getElementById('cv');
+cv.width = W * Q; cv.height = H * Q;
+const ctx = cv.getContext('2d');
+ctx.scale(Q, Q);
+
+const BRAND = 'Grid Pop';
+const C = TILE_COLORS;                      // from art.js
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOutBack = t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+const easeOutQuint = t => 1 - Math.pow(1 - t, 5);
+const easeInOut = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+// ---- text helpers ---------------------------------------------------
+function title(text, x, y, size, fill, stroke, align = 'center') {
+  ctx.save();
+  ctx.font = `${size}px "Lilita One", sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  if (stroke) { ctx.lineWidth = size * 0.17; ctx.strokeStyle = stroke; ctx.strokeText(text, x, y); }
+  ctx.fillStyle = fill; ctx.fillText(text, x, y);
+  ctx.restore();
+}
+function body(text, x, y, size, fill, weight = 800, align = 'center') {
+  ctx.save();
+  ctx.font = `${weight} ${size}px "Nunito", sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.fillStyle = fill; ctx.fillText(text, x, y);
+  ctx.restore();
+}
+function pill(cx, cy, w, h, fill) {
+  rrPath(ctx, cx - w / 2, cy - h / 2, w, h, h / 2); ctx.fillStyle = fill; ctx.fill();
+}
+
+// ---- particles ------------------------------------------------------
+let parts = [], confetti = [];
+function burst(x, y, col, n = 14, pow = 7) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = rnd(2, pow);
+    parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2, r: rnd(5, 13), col, life: 1, star: Math.random() < .35 });
+  }
+}
+function updParts(dt) {
+  parts = parts.filter(p => p.life > 0);
+  parts.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.35; p.vx *= .98; p.life -= dt / 850; });
+  confetti.forEach(p => { p.y += p.vy; p.x += Math.sin(p.y / 60 + p.ph) * p.sway; p.rot += p.vr; });
+}
+function drawParts() {
+  parts.forEach(p => {
+    ctx.save(); ctx.globalAlpha = clamp(p.life, 0, 1); ctx.translate(p.x, p.y);
+    if (p.star) { drawStarShape(ctx, 0, 0, p.r, p.col, 'rgba(255,255,255,.5)'); }
+    else { ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(0, 0, p.r * clamp(p.life, .3, 1), 0, 7); ctx.fill(); }
+    ctx.restore();
+  });
+}
+function drawConfetti() {
+  confetti.forEach(p => {
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+    ctx.fillStyle = p.col; rrPath(ctx, -p.w / 2, -p.h / 2, p.w, p.h, 3); ctx.fill();
+    ctx.restore();
+  });
+}
+
+// ---- animated candy background -------------------------------------
+const floaters = [];
+for (let i = 0; i < 11; i++) floaters.push({
+  x: rnd(0, W), y: rnd(0, H), s: rnd(70, 150), idx: (Math.random() * 7) | 0,
+  rot: rnd(0, 7), vr: rnd(-.004, .004), vy: rnd(.15, .5), a: rnd(.12, .26)
+});
+function background(tint) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, tint[0]); g.addColorStop(.5, tint[1]); g.addColorStop(1, tint[2]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // soft glow blobs
+  for (const b of [[W * .2, H * .18, '#ffffff22'], [W * .85, H * .3, '#ffffff1a'], [W * .5, H * .9, '#ffffff14']]) {
+    const rg = ctx.createRadialGradient(b[0], b[1], 0, b[0], b[1], 360);
+    rg.addColorStop(0, b[2]); rg.addColorStop(1, '#ffffff00'); ctx.fillStyle = rg;
+    ctx.fillRect(b[0] - 360, b[1] - 360, 720, 720);
+  }
+  for (const f of floaters) {
+    f.y -= f.vy; f.rot += f.vr; if (f.y < -f.s) { f.y = H + f.s; f.x = rnd(0, W); }
+    ctx.save(); ctx.globalAlpha = f.a; ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+    drawTile(ctx, -f.s / 2, -f.s / 2, f.s, f.idx); ctx.restore();
+  }
+}
+const TINT = {
+  intro:   ['#ffb4d9', '#ff9ec7', '#ffca8f'],
+  play:    ['#8fd0ff', '#a9b6ff', '#d7b4ff'],
+  feat:    ['#ffd79a', '#ffb6c9', '#ff9ec7'],
+  cta:     ['#b7f0c0', '#8fd8ff', '#c7a9ff']
+};
+
+// ====================================================================
+//  REEL
+// ====================================================================
+// each: { dur, draw(lt, p) }   lt = ms into scene, p = 0..1
+function popIn(lt, delay, dur = 480) { return easeOutBack(clamp((lt - delay) / dur, 0, 1)); }
+function fadeUp(lt, delay, dur = 420) { return easeOutCubic(clamp((lt - delay) / dur, 0, 1)); }
+
+// -- SCENE 1 : intro / logo ------------------------------------------
+function sIntro(lt) {
+  background(TINT.intro);
+  // candy tiles raining into a tidy row behind title
+  const row = [0, 3, 4, 6, 1, 2];
+  const bw = 150, gap = 16, totw = row.length * bw + (row.length - 1) * gap;
+  const bx = (W - totw) / 2, by = H * .30;
+  row.forEach((idx, i) => {
+    const d = 120 + i * 90, k = popIn(lt, d, 560);
+    if (k <= 0) return;
+    const yy = by - (1 - k) * 420, s = bw * (0.6 + 0.4 * clamp(k, 0, 1));
+    ctx.save(); ctx.globalAlpha = clamp(k, 0, 1);
+    drawTile(ctx, bx + i * (bw + gap) + (bw - s) / 2, yy + (bw - s) / 2, s, idx);
+    ctx.restore();
+    if (lt > d && lt < d + 60) burst(bx + i * (bw + gap) + bw / 2, by + bw / 2, C[idx].base, 8, 5);
+  });
+  // title
+  const tp = popIn(lt, 780, 620);
+  if (tp > 0) {
+    ctx.save(); ctx.translate(W / 2, H * .50);
+    ctx.scale(tp, tp); ctx.rotate((1 - tp) * -0.12);
+    title(BRAND, 0, 0, 150, '#fff', '#d8368c');
+    ctx.restore();
+  }
+  // tagline
+  const sp = fadeUp(lt, 1250);
+  if (sp > 0) {
+    ctx.save(); ctx.globalAlpha = sp; ctx.translate(0, (1 - sp) * 26);
+    pill(W / 2, H * .605, 760, 92, 'rgba(255,255,255,.92)');
+    body('Blokları yerləşdir  ·  Xətləri partlat', W / 2, H * .605, 42, '#b63170', 900);
+    ctx.restore();
+  }
+  // little stars pop around title
+  if ((lt | 0) % 520 < 20 && lt > 900) burst(rnd(W * .2, W * .8), rnd(H * .38, H * .56), C[(Math.random() * 7) | 0].light, 6, 6);
+}
+
+// -- SCENE 2 : gameplay -----------------------------------------------
+const COLS = 6, ROWS = 7;
+let boardGrid = null;
+function initBoard() {
+  boardGrid = Array.from({ length: ROWS }, () => Array(COLS).fill(-1));
+  // pre-fill so one row + one column are ONE tile from complete
+  const fill = [
+    [-1, 2, -1, 4, -1, 1],
+    [3, -1, -1, 0, -1, -1],
+    [-1, -1, 5, 6, -1, 2],
+    [1, 4, 0, 3, 6, 5],          // bottom-ish full row target (col 0 gap filled by piece)
+    [-1, -1, -1, 2, -1, -1],
+    [6, 1, 4, 5, 0, 3],
+    [2, 3, 6, 1, 4, 0],
+  ];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) boardGrid[r][c] = fill[r][c];
+  boardGrid[3][0] = -1;           // the slot the falling piece completes
+}
+function sPlay(lt) {
+  background(TINT.play);
+  if (lt < 16) initBoard();
+  const cs = 150, boardW = COLS * cs, boardH = ROWS * cs;
+  const ox = (W - boardW) / 2, oy = H * .17;
+  // panel
+  const pIn = easeOutCubic(clamp(lt / 420, 0, 1));
+  ctx.save(); ctx.globalAlpha = pIn; ctx.translate(0, (1 - pIn) * 40);
+  const pad = 26;
+  rrPath(ctx, ox - pad, oy - pad - 110, boardW + pad * 2, boardH + pad * 2 + 110, 40);
+  ctx.fillStyle = 'rgba(32,18,52,.5)'; ctx.fill();
+  rrPath(ctx, ox - pad, oy - pad, boardW + pad * 2, boardH + pad * 2, 32);
+  ctx.fillStyle = 'rgba(20,10,34,.42)'; ctx.fill();
+  // header chip
+  title('SCORE  12 480', W / 2, oy - 66, 52, '#fff', 'rgba(0,0,0,.25)');
+  ctx.restore();
+
+  // empty cells
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    rrPath(ctx, ox + c * cs + 8, oy + r * cs + 8, cs - 16, cs - 16, 22);
+    ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill();
+  }
+
+  // falling piece: a 3-tall vertical bar that drops into col 0 completing row 3
+  const dropStart = 650, dropEnd = 1500;
+  const pieceCol = 0, pieceRows = [1, 2, 3], pieceIdx = [0, 5, 2];
+  const landing = oy + 3 * cs;                     // final y of bottom tile (row 3)
+  const dp = easeOutQuint(clamp((lt - dropStart) / (dropEnd - dropStart), 0, 1));
+  const cleared = lt > dropEnd + 120;
+
+  // draw settled grid (skip the row-3 cells during the clear flash)
+  const clearT = clamp((lt - (dropEnd + 120)) / 420, 0, 1);
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const v = boardGrid[r][c]; if (v < 0) continue;
+    if (cleared && (r === 3 || (c === pieceCol))) {
+      // row 3 and col 0 clear together
+      const a = 1 - clearT;
+      if (a <= 0) continue;
+      const pop = 1 + clearT * 0.5;
+      const x = ox + c * cs + cs / 2, y = oy + r * cs + cs / 2, s = (cs - 14) * pop;
+      ctx.save(); ctx.globalAlpha = a; drawTile(ctx, x - s / 2, y - s / 2, s, v); ctx.restore();
+    } else {
+      drawTile(ctx, ox + c * cs + 7, oy + r * cs + 7, cs - 14, v);
+    }
+  }
+  // spawn clear burst once
+  if (lt > dropEnd + 120 && lt < dropEnd + 150) {
+    for (let c = 0; c < COLS; c++) burst(ox + c * cs + cs / 2, oy + 3 * cs + cs / 2, C[boardGrid[3][c]].base, 10, 9);
+    for (let r = 0; r < ROWS; r++) burst(ox + cs / 2, oy + r * cs + cs / 2, C[Math.max(0, boardGrid[r][0])].base, 8, 8);
+    shake = 14; flash = 1;
+  }
+
+  // the falling piece (hidden after it lands & clears)
+  if (!cleared) {
+    pieceRows.forEach((r, i) => {
+      const targetY = oy + r * cs;
+      const y = lerp(oy - 3 * cs - 40, targetY, dp);
+      drawTile(ctx, ox + pieceCol * cs + 7, y + 7, cs - 14, pieceIdx[i]);
+    });
+    if (lt > dropStart && lt < dropStart + 30) { /* whoosh start */ }
+    if (dp > 0.98 && lt < dropEnd + 60) { boardGrid[1][0] = 0; boardGrid[2][0] = 5; boardGrid[3][0] = 2; }
+  }
+
+  // callout chips
+  if (cleared) {
+    const k = popIn(lt, dropEnd + 120, 420);
+    if (k > 0) {
+      ctx.save(); ctx.translate(W / 2, oy + boardH + 150); ctx.scale(k, k); ctx.rotate(-0.04);
+      pill(0, 0, 560, 128, '#ffd23e'); title('LINE CLEAR!', 0, -4, 70, '#b3302c', '#fff6c0');
+      ctx.restore();
+    }
+    const k2 = popIn(lt, dropEnd + 560, 420);
+    if (k2 > 0) {
+      ctx.save(); ctx.translate(W / 2, oy + boardH + 310); ctx.scale(k2, k2); ctx.rotate(0.05);
+      pill(0, 0, 640, 124, 'linear'); // placeholder fill replaced below
+      const grd = ctx.createLinearGradient(-320, 0, 320, 0);
+      grd.addColorStop(0, '#f0519a'); grd.addColorStop(1, '#7c61e6');
+      rrPath(ctx, -320, -62, 640, 124, 62); ctx.fillStyle = grd; ctx.fill();
+      title('COMBO  ·  AWESOME!', 0, -2, 56, '#fff', 'rgba(0,0,0,.2)');
+      ctx.restore();
+    }
+  }
+}
+
+// -- SCENE 3 : features -----------------------------------------------
+function featureCard(cx, cy, w, h, lt, delay, accent, drawIcon, name, sub) {
+  const k = popIn(lt, delay, 540);
+  if (k <= 0) return;
+  ctx.save(); ctx.globalAlpha = clamp(k, 0, 1);
+  ctx.translate(cx, cy); ctx.scale(k, k);
+  // card
+  rrPath(ctx, -w / 2, -h / 2, w, h, 36); ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fill();
+  rrPath(ctx, -w / 2, -h / 2, w, h, 36); ctx.lineWidth = 8; ctx.strokeStyle = accent; ctx.stroke();
+  // icon badge
+  const bx = -w / 2 + 110;
+  rrPath(ctx, bx - 72, -72, 144, 144, 34); ctx.fillStyle = accent + '22'; ctx.fill();
+  drawIcon(bx, 0);
+  // text
+  title(name, bx + 110, -26, 56, '#2a1840', null, 'left');
+  body(sub, bx + 110, 34, 36, '#7a6b8f', 800, 'left');
+  ctx.restore();
+}
+function sFeat(lt) {
+  background(TINT.feat);
+  const hp = fadeUp(lt, 40);
+  ctx.save(); ctx.globalAlpha = hp; ctx.translate(0, (1 - hp) * -20);
+  title('BUNLAR DA VAR', W / 2, H * .12, 86, '#fff', '#e8591f');
+  ctx.restore();
+
+  const cw = 820, ch = 230, cx = W / 2;
+  featureCard(cx, H * .30, cw, ch, lt, 260, '#f0519a',
+    (ix, iy) => { // rotate booster — clean circular arrow
+      ctx.save(); ctx.translate(ix, iy);
+      ctx.strokeStyle = '#f0519a'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+      const R = 32, a1 = Math.PI * 0.62, a2 = Math.PI * 1.95;
+      ctx.beginPath(); ctx.arc(0, 0, R, a1, a2); ctx.stroke();
+      // arrowhead at the arc end, pointing along the tangent
+      const ex = Math.cos(a2) * R, ey = Math.sin(a2) * R, tg = a2 + Math.PI / 2;
+      ctx.fillStyle = '#f0519a'; ctx.beginPath();
+      ctx.moveTo(ex + Math.cos(tg) * 17, ey + Math.sin(tg) * 17);
+      ctx.lineTo(ex + Math.cos(a2) * 13, ey + Math.sin(a2) * 13);
+      ctx.lineTo(ex - Math.cos(a2) * 13, ey - Math.sin(a2) * 13);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    },
+    'Booster-lər', 'Fırlat · Dəyiş · Geri al');
+
+  featureCard(cx, H * .53, cw, ch, lt, 560, '#f7962a',
+    (ix, iy) => { // mini candy cluster
+      ctx.save(); ctx.translate(ix - 46, iy - 46);
+      drawTile(ctx, 0, 0, 46, 3); drawTile(ctx, 48, 0, 46, 6);
+      drawTile(ctx, 0, 48, 46, 1); drawTile(ctx, 48, 48, 46, 4);
+      ctx.restore();
+    },
+    'Assorti oyunlar', '5+ mini oyun · match-3');
+
+  featureCard(cx, H * .76, cw, ch, lt, 860, '#33a0e4',
+    (ix, iy) => { // stopwatch
+      ctx.save(); ctx.translate(ix, iy);
+      ctx.fillStyle = '#33a0e4'; ctx.beginPath(); ctx.arc(0, 6, 48, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 6, 37, 0, 7); ctx.fill();
+      ctx.fillStyle = '#33a0e4'; rrPath(ctx, -14, -52, 28, 16, 6); ctx.fill();
+      ctx.strokeStyle = '#1a6aab'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(0, -16); ctx.moveTo(0, 6); ctx.lineTo(20, 12); ctx.stroke();
+      ctx.restore();
+    },
+    'Blitz rejim', 'Vaxta qarşı yarış');
+}
+
+// -- SCENE 4 : CTA ----------------------------------------------------
+function appIcon(cx, cy, s, t) {
+  ctx.save(); ctx.translate(cx, cy);
+  const bob = Math.sin(t / 420) * 10; ctx.translate(0, bob);
+  const g = ctx.createLinearGradient(0, -s / 2, 0, s / 2);
+  g.addColorStop(0, '#ff9ec7'); g.addColorStop(1, '#f0519a');
+  rrPath(ctx, -s / 2, -s / 2, s, s, s * 0.24); ctx.fillStyle = g; ctx.fill();
+  // gloss
+  rrPath(ctx, -s / 2 + s * .1, -s / 2 + s * .09, s * .8, s * .32, s * .14);
+  ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fill();
+  // 2x2 candy
+  const g2 = s * 0.3, gap = s * 0.06, tx = -(g2 + gap / 2), ty = -(g2 + gap / 2);
+  const ids = [0, 3, 6, 4];
+  [[tx, ty], [tx + g2 + gap, ty], [tx, ty + g2 + gap], [tx + g2 + gap, ty + g2 + gap]]
+    .forEach((p, i) => drawTile(ctx, p[0], p[1], g2, ids[i]));
+  ctx.restore();
+}
+let ctaFired = false;
+function sCta(lt) {
+  background(TINT.cta);
+  if (lt < 16) { ctaFired = false; confetti = []; }
+  // icon
+  const k = popIn(lt, 120, 640);
+  if (k > 0) { ctx.save(); ctx.translate(W / 2, H * .30); ctx.scale(k, k);
+    appIcon(0, 0, 300, lt); ctx.restore(); }
+  // sparkle ring around icon
+  if (lt > 400 && (lt | 0) % 340 < 20) {
+    const a = rnd(0, 7); burst(W / 2 + Math.cos(a) * 190, H * .30 + Math.sin(a) * 190, C[(Math.random() * 7) | 0].light, 7, 7);
+  }
+  // headline
+  const hp = popIn(lt, 520, 560);
+  if (hp > 0) { ctx.save(); ctx.translate(W / 2, H * .50); ctx.scale(hp, hp);
+    title('PULSUZ YÜKLƏ!', 0, 0, 120, '#fff', '#2c8a22'); ctx.restore(); }
+  const sp = fadeUp(lt, 820);
+  if (sp > 0) { ctx.save(); ctx.globalAlpha = sp;
+    body('Grid Pop — indi App Store və Google Play-də', W / 2, H * .575, 40, '#3a2a1a', 900);
+    ctx.restore(); }
+  // store pills
+  const storeP = popIn(lt, 1050, 560);
+  if (storeP > 0) {
+    const y = H * .70, pw = 470, ph = 128, gap = 34;
+    [['App Store', '', W / 2 - pw / 2 - gap / 2], ['Google Play', '', W / 2 + pw / 2 + gap / 2]]
+      .forEach((st, i) => {
+        ctx.save(); ctx.translate(st[2], y); ctx.scale(storeP, storeP);
+        rrPath(ctx, -pw / 2, -ph / 2, pw, ph, 30); ctx.fillStyle = '#1a1026'; ctx.fill();
+        // glyph
+        ctx.save(); ctx.translate(-pw / 2 + 74, 0);
+        if (i === 0) { // apple — two lobes + leaf
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.ellipse(-11, 8, 17, 21, 0, 0, 7);
+          ctx.ellipse(11, 8, 17, 21, 0, 0, 7);
+          ctx.fill();
+          ctx.beginPath(); ctx.ellipse(0, 2, 20, 18, 0, 0, 7); ctx.fill();
+          // leaf
+          ctx.beginPath(); ctx.ellipse(7, -22, 6, 11, -0.7, 0, 7); ctx.fill();
+        } else { // play triangle
+          const tg = ctx.createLinearGradient(-20, -34, 24, 34);
+          tg.addColorStop(0, '#34d9c6'); tg.addColorStop(.5, '#f7c948'); tg.addColorStop(1, '#f0519a');
+          ctx.fillStyle = tg; ctx.beginPath();
+          ctx.moveTo(-22, -36); ctx.lineTo(30, 0); ctx.lineTo(-22, 36); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        body(i === 0 ? 'App Store' : 'Google Play', 24, 2, 48, '#fff', 900);
+        ctx.restore();
+      });
+  }
+  // confetti rain
+  if (lt > 700 && !ctaFired) {
+    ctaFired = true;
+    for (let i = 0; i < 90; i++) confetti.push({
+      x: rnd(0, W), y: rnd(-H, 0), w: rnd(14, 26), h: rnd(20, 34),
+      col: C[(Math.random() * 7) | 0].base, vy: rnd(5, 11), vr: rnd(-.12, .12),
+      rot: rnd(0, 7), sway: rnd(.4, 1.3), ph: rnd(0, 7)
+    });
+  }
+}
+
+// ====================================================================
+//  DIRECTOR
+// ====================================================================
+const REEL = [
+  { k: 'intro', dur: 3300, fn: sIntro },
+  { k: 'play',  dur: 4300, fn: sPlay },
+  { k: 'feat',  dur: 6200, fn: sFeat },
+  { k: 'cta',   dur: 5600, fn: sCta },
+];
+const TOTAL = REEL.reduce((a, s) => a + s.dur, 0);
+let t0 = 0, playing = false, last = 0, shake = 0, flash = 0;
+
+function frame(now) {
+  if (!playing) return;
+  const dt = Math.min(48, now - last); last = now;
+  let t = now - t0;
+  if (t >= TOTAL) { t0 = now; t = 0; confetti = []; parts = []; ctaFired = false; }  // loop
+  // find scene
+  let acc = 0, sc = REEL[0], lt = t;
+  for (const s of REEL) { if (t < acc + s.dur) { sc = s; lt = t - acc; break; } acc += s.dur; }
+
+  updParts(dt);
+  ctx.save();
+  if (shake > 0) { ctx.translate(rnd(-shake, shake), rnd(-shake, shake)); shake *= 0.86; if (shake < .4) shake = 0; }
+  sc.fn(lt);
+  drawConfetti();
+  drawParts();
+  ctx.restore();
+
+  // flash overlay
+  if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash * .6})`; ctx.fillRect(0, 0, W, H); flash -= dt / 260; }
+  // vignette
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .72);
+  vg.addColorStop(0, '#00000000'); vg.addColorStop(1, '#00000033');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  // progress bar
+  ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(0, H - 8, W, 8);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, H - 8, W * (t / TOTAL), 8);
+
+  requestAnimationFrame(frame);
+}
+
+// ---- controls + audio ----------------------------------------------
+const ui = document.getElementById('ui'), ctl = document.getElementById('ctl');
+let ctlTimer = null;
+function flashCtl() { ctl.classList.add('show'); clearTimeout(ctlTimer);
+  ctlTimer = setTimeout(() => ctl.classList.remove('show'), 2200); }
+
+let AC = null, gain = null, muted = false, musicTimer = null;
+const SCALE = [0, 2, 4, 7, 9, 12, 7, 4];        // happy pentatonic-ish
+function startMusic() {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    gain = AC.createGain(); gain.gain.value = muted ? 0 : 0.16; gain.connect(AC.destination);
+    let step = 0;
+    const tick = () => {
+      const base = 294;                            // D4
+      const f = base * Math.pow(2, SCALE[step % SCALE.length] / 12) * (step % 16 < 8 ? 1 : 1.5);
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = step % 4 === 0 ? 'triangle' : 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, AC.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.9, AC.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.33);
+      o.connect(g); g.connect(gain); o.start(); o.stop(AC.currentTime + 0.35);
+      // soft bass every 4
+      if (step % 4 === 0) {
+        const b = AC.createOscillator(), bg = AC.createGain();
+        b.type = 'sine'; b.frequency.value = f / 2;
+        bg.gain.setValueAtTime(0.0001, AC.currentTime);
+        bg.gain.exponentialRampToValueAtTime(0.5, AC.currentTime + 0.03);
+        bg.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.5);
+        b.connect(bg); bg.connect(gain); b.start(); b.stop(AC.currentTime + 0.52);
+      }
+      step++;
+    };
+    tick(); musicTimer = setInterval(tick, 300);
+  } catch (e) {}
+}
+function start() {
+  ui.classList.add('hide');
+  t0 = performance.now(); last = t0; playing = true;
+  confetti = []; parts = []; ctaFired = false;
+  if (!AC) startMusic();
+  requestAnimationFrame(frame);
+  flashCtl();
+}
+document.getElementById('play').onclick = start;
+document.getElementById('again').onclick = () => { t0 = performance.now(); last = t0; confetti = []; parts = []; ctaFired = false; flashCtl(); };
+document.getElementById('mute').onclick = (e) => {
+  muted = !muted; e.target.textContent = muted ? '🔇' : '🔊';
+  if (gain) gain.gain.value = muted ? 0 : 0.16; flashCtl();
+};
+document.getElementById('frame').addEventListener('pointerdown', flashCtl);
+
+// idle preview frame so canvas isn't blank behind the start overlay
+background(TINT.intro);
+title(BRAND, W / 2, H * .46, 150, '#fff', '#d8368c');
+</script>
+</body>
+</html>
